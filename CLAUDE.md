@@ -13,3 +13,6 @@ Daily Telegram digest of job vacancies picked for a person's CV, run by GitHub A
 - The workflow commits `state/` after every run: `git pull` before local edits.
 - Template repository: `rahmanbbx/job-digest` (public). The workflow skips that repository itself and
   runs only in copies.
+- Plugin: the repo root is both the marketplace (`.claude-plugin/marketplace.json`) and the plugin
+  (`.claude-plugin/plugin.json`, which holds the skill path). On a release bump `version` in `plugin.json`
+  and check with `claude plugin validate .`; users update with `/plugin marketplace update job-digest`.
