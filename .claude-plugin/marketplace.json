@@ -8,9 +8,7 @@
     {
       "name": "job-digest",
       "source": "./",
-      "description": "Reads a CV, builds a search profile and sets up a daily Telegram digest of fitting vacancies that runs on GitHub Actions",
-      "version": "1.0.0",
-      "skills": ["./.claude/skills/job-digest"]
+      "description": "Reads a CV, builds a search profile and sets up a daily Telegram digest of fitting vacancies that runs on GitHub Actions"
     }
   ]
 }

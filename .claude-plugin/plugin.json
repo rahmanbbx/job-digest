@@ -1,0 +1,14 @@
+{
+  "name": "job-digest",
+  "displayName": "Job digest",
+  "version": "1.0.1",
+  "description": "Reads a CV, builds a search profile and sets up a daily Telegram digest of fitting vacancies that runs on GitHub Actions",
+  "author": {
+    "name": "rahmanbbx"
+  },
+  "homepage": "https://github.com/rahmanbbx/job-digest",
+  "repository": "https://github.com/rahmanbbx/job-digest",
+  "license": "MIT",
+  "keywords": ["jobs", "vacancies", "telegram", "github-actions", "cv"],
+  "skills": ["./.claude/skills/job-digest"]
+}
