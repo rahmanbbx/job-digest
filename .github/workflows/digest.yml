@@ -1,0 +1,56 @@
+name: Job digest
+
+on:
+  schedule:
+    # Times are UTC. Off the hour on purpose: GitHub often delays or drops runs set for :00.
+    # 05:17 and 11:17 UTC = 09:17 and 15:17 in Baku (UTC+4). /job-digest sets these for you.
+    - cron: "17 5 * * *"
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "real = send and save; --dry = only print in the log; --test = send only to the admin chat; --resend = today's digest again to the admin; --check = check settings"
+        default: "real"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    # the public template itself has no config and no secrets: run only in copies
+    if: github.repository != 'rahmanbbx/job-digest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_AI: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install AI search (only when ANTHROPIC_API_KEY is set)
+        if: env.HAS_AI == 'true'
+        run: pip install --quiet anthropic
+      - name: Collect and send
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          if [ ! -f config.json ]; then echo "::notice::Not set up yet: open this repo in Claude Code and run /job-digest"; exit 0; fi
+          if [ -n "$MODE" ] && [ "$MODE" != "real" ]; then python jobbot/run.py "$MODE"; else python jobbot/run.py; fi
+      - name: Save memory (seen vacancies, source stats)
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          [ -d state ] || exit 0
+          git add state
+          git diff --cached --quiet || (git commit -m "state: $(date -u +%F_%H%M)" && git push)

@@ -1,0 +1,62 @@
+"""Digest texts in English, Russian and Azerbaijani. config.json "language" picks one."""
+
+T = {
+    "en": {
+        "count": "{date} · {n} new jobs",
+        "soon": "🔥 <b>Closing soon</b>",
+        "best": "✅ <b>Best matches</b>",
+        "night": "🌙 <b>Night shift</b>",
+        "more": "… {n} more tomorrow.",
+        "none": "{date}: no new matching jobs today.",
+        "src_head": "📊 <b>Sources today</b> (new / sent)",
+        "src_rest": "{name}: paused (nothing useful in 14 runs)",
+        "src_err": "⚠️ {name}: didn't open",
+        "src_err_days": "⚠️ {name} has failed {n} runs in a row",
+        "src_off": "Off: {names}",
+        "week_head": "🧠 <b>Weekly report: which sources help</b> (30 days)",
+        "week_row": "{name}: {sent} sent, {new} new",
+        "week_err": ", {n} errors",
+        "week_cands": "\n🔎 Job sites seen in Telegram channels (worth a look):",
+        "ai_label": "found by AI search",
+    },
+    "ru": {
+        "count": "{date} · новых вакансий: {n}",
+        "soon": "🔥 <b>Скоро закрываются</b>",
+        "best": "✅ <b>Подходят лучше всего</b>",
+        "night": "🌙 <b>Ночные смены</b>",
+        "more": "… ещё {n} пришлю завтра.",
+        "none": "{date}: новых подходящих вакансий сегодня нет.",
+        "src_head": "📊 <b>Источники сегодня</b> (новых / отправлено)",
+        "src_rest": "{name}: на паузе (14 запусков без пользы)",
+        "src_err": "⚠️ {name}: не открылся",
+        "src_err_days": "⚠️ {name} не открывается {n} запусков подряд",
+        "src_off": "Выключены: {names}",
+        "week_head": "🧠 <b>Отчёт за неделю: какие источники полезны</b> (30 дней)",
+        "week_row": "{name}: отправлено {sent}, новых {new}",
+        "week_err": ", ошибок {n}",
+        "week_cands": "\n🔎 Сайты вакансий из Telegram-каналов, стоит проверить:",
+        "ai_label": "нашёл ИИ-поиск",
+    },
+    "az": {
+        "count": "{date} · {n} yeni vakansiya",
+        "soon": "🔥 <b>Tez bitir</b>",
+        "best": "✅ <b>Ən uyğun</b>",
+        "night": "🌙 <b>Gecə növbəsi</b>",
+        "more": "… daha {n} vakansiya sabah göndəriləcək.",
+        "none": "{date}: bu gün yeni uyğun vakansiya yoxdur.",
+        "src_head": "📊 <b>Mənbələr bu gün</b> (yeni / göndərildi)",
+        "src_rest": "{name}: fasilədə (14 dəfə faydasız)",
+        "src_err": "⚠️ {name}: açılmadı",
+        "src_err_days": "⚠️ {name} {n} dəfədir açılmır",
+        "src_off": "Söndürülüb: {names}",
+        "week_head": "🧠 <b>Həftəlik hesabat: hansı mənbə faydalıdır</b> (30 gün)",
+        "week_row": "{name}: {sent} göndərildi, {new} yeni",
+        "week_err": ", {n} xəta",
+        "week_cands": "\n🔎 Telegram kanallarında görünən iş saytları (baxmağa dəyər):",
+        "ai_label": "AI axtarışı tapıb",
+    },
+}
+
+
+def tr(lang):
+    return T.get(lang) or T["en"]

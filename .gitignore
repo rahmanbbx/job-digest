@@ -1,0 +1,10 @@
+# personal files: never on GitHub
+.env
+cv/
+*.pdf
+*.docx
+config.local.json
+
+__pycache__/
+*.pyc
+.venv/

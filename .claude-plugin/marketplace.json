@@ -1,0 +1,16 @@
+{
+  "name": "job-digest",
+  "owner": {
+    "name": "rahmanbbx"
+  },
+  "description": "Daily job vacancies in Telegram from a CV, free on GitHub Actions",
+  "plugins": [
+    {
+      "name": "job-digest",
+      "source": "./",
+      "description": "Reads a CV, builds a search profile and sets up a daily Telegram digest of fitting vacancies that runs on GitHub Actions",
+      "version": "1.0.0",
+      "skills": ["./.claude/skills/job-digest"]
+    }
+  ]
+}

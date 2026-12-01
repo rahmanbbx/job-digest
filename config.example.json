@@ -1,0 +1,56 @@
+{
+  "language": "en",
+  "timezone": "Asia/Baku",
+  "currency": "AZN",
+  "admin_chat": "",
+  "admin_gets_all": true,
+  "max_items": 15,
+  "max_age_days": 7,
+  "sources": {
+    "az_sites": true,
+    "remotive": false,
+    "jooble": {"host": "jooble.org"},
+    "adzuna": {"country": ""},
+    "ai": {"enabled": true, "model": "claude-opus-5-5", "effort": "medium", "max_searches": 5, "max_results": 10}
+  },
+  "telegram_channels": ["position_az", "hellojobaz", "smartjobaz", "futindor_az", "bossaz", "bancoaz"],
+  "profiles": [
+    {
+      "key": "demo",
+      "header": "🧾 <b>Demo · accountant jobs</b>",
+      "chats": [],
+      "min_score": 3,
+      "locations": ["bak", "baku"],
+      "locations_human": ["Baku, Azerbaijan"],
+      "search_location": "Baku",
+      "user_location": {"city": "Baku", "country": "AZ", "timezone": "Asia/Baku"},
+      "remote_ok": false,
+      "remote_regions": [],
+      "night_block": true,
+      "age": null,
+      "search_languages": ["Azerbaijani", "Russian", "English"],
+      "ai_brief": "Accountant with 3 years of experience: payroll, tax reports, 1C 8.3, bank payments, Excel. Wants a full-time accountant or payroll job in Baku; night shifts are fine. Not a chief accountant or manager role.",
+      "queries": ["mühasib", "accountant", "бухгалтер", "payroll", "əməkhaqqı", "maliyyə"],
+      "api_queries": ["accountant", "payroll"],
+      "az": {"boss_categories": [52, 129, 57], "futindor": ["baki-muhasib"]},
+      "title_include": "mühasib|muhasib|accountant|accounting|бухгалт|əmək ?haqq|emek ?haqq|payroll|xəzinədar|1 ?c\\b|debitor|kreditor|vergi|tax|reconcil|billing|maliyyə (əməliyyat|nəzarət|uçot)|finance (operation|specialist|assistant|officer)|uçot",
+      "title_exclude": "baş mühasib|bas muhasib|chief|cfo|direkt|director|head of|rəhbər|manager|menecer|teacher|müəllim|satış|sales|internship|təcrübəçi|senior|lead",
+      "core": null,
+      "strong": {
+        "\\b1 ?c\\b|1с": "1C",
+        "e-?tax|vergi portal": "e-taxes",
+        "(əmək ?haqq|emek ?haqq)[a-zəığöüç]* (hesabla|cədvəl|uçot)|payroll": "payroll",
+        "köçürmə|ödəniş tapşırı|bank əməliyyat|internet ?bank|online bank": "bank payments",
+        "ədv|\\bvat\\b|statistika hesabat": "VAT/statistics"
+      },
+      "weak": {"excel": "Excel", "debitor|kreditor": "AR/AP"},
+      "minus": {
+        "rus dil[a-zəığöüç]* (sərbəst|mükəmməl|yüksək|əla)|fluent russian|свободн": "fluent Russian required",
+        "acca[^.\\n]{0,40}(tələb|mütləq|required)": "ACCA required",
+        "(ingilis|english)[^.\\n]{0,25}(sərbəst|fluent|advanced|upper)": "fluent English required",
+        "\\b([5-9]|1[0-9]) ?(il|ildən|years?)\\b[^.\\n]{0,20}(təcrübə|experience)": "5+ years required"
+      },
+      "hard_minus": {}
+    }
+  ]
+}
