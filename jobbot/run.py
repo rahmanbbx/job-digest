@@ -13,8 +13,13 @@ TG_BOT_TOKEN (required), JOOBLE_KEY, ADZUNA_APP_ID + ADZUNA_APP_KEY, ANTHROPIC_A
 
 Learning: every run is logged per source in state/stats.json (how many vacancies it gave,
 how many were new and good enough to send, errors). Sources are queried in order of
-usefulness; a source that gave nothing useful for 14 runs is checked only every 3rd day;
-unknown job-site domains seen in Telegram channels are collected as candidates.
+usefulness; a source that gave nothing useful for 14 runs with the same set of profiles is checked
+only every 3rd day (adding a person wakes every source up again); unknown job-site domains seen in
+Telegram channels are collected as candidates.
+
+Memory: state/seen.json keeps what each profile already got (by_profile), so a vacancy sent to one
+person can still reach another. Messages Telegram did not accept wait in state/pending.json and are
+tried again on the next runs for 7 days.
 """
 import datetime as dt
 import html
@@ -37,12 +42,12 @@ from i18n import tr  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 STATE = ROOT / "state"
 FIRST_RUN_DAYS = 3
-MAX_DETAILS = 80
-AZ_SOURCES = ("jobsearch", "boss", "hellojob", "position", "glorri", "banker", "futindor")
+MAX_DETAILS = 150
+PENDING_DAYS = 7
 DETAIL = {"jobsearch": S.jobsearch_detail, "hellojob": S.jsonld_detail, "position": S.position_detail,
-          "futindor": S.jsonld_detail}
+          "smartjob": S.jsonld_detail}
 # direct sites win over re-posters when the same vacancy is found twice
-REPOSTERS = {"futindor", "telegram", "jooble", "adzuna"}
+REPOSTERS = {"telegram", "jooble", "adzuna"}
 
 
 # ---------- config and secrets ----------
@@ -87,15 +92,19 @@ def build_sources(cfg):
     src = cfg.get("sources") or {}
     out = {}
     if src.get("az_sites"):
+        # boss.az (403 to GitHub servers) and futindor (frozen) were removed on 21.12.2026
         out.update({
-            "jobsearch": ("profile", lambda p: S.jobsearch(p["queries"])),
-            "boss": ("profile", lambda p: S.boss((p.get("az") or {}).get("boss_categories", []))),
+            "jobsearch": ("global", S.jobsearch),        # home page, 50 newest
             "hellojob": ("profile", lambda p: S.hellojob(p["queries"])),
             "position": ("profile", lambda p: S.position(p["queries"])),
             "glorri": ("global", S.glorri),
             "banker": ("global", S.banker),
-            "futindor": ("profile", lambda p: S.futindor((p.get("az") or {}).get("futindor", []))),
+            "smartjob": ("global", S.smartjob),          # sitemap, last 7 days
+            "fed": ("global", S.fed),                    # fed.az: banks, insurers, funds
+            "workaz": ("global", S.workaz),              # work.az first page
         })
+    if src.get("teamtailor"):
+        out["teamtailor"] = ("global", lambda: S.teamtailor(src["teamtailor"]))
     jb = src.get("jooble") or {}
     if jb.get("enabled", True) and env("JOOBLE_KEY"):
         out["jooble"] = ("profile", lambda p: S.jooble(
@@ -174,18 +183,52 @@ def priority(stats, name):
     return sum(h.get("sent", 0) for h in hist) + 0.1 * sum(h.get("new", 0) for h in hist)
 
 
-def resting(stats, name, day):
-    hist = [h for h in stats.get(name, {}).get("hist", []) if not h.get("err")][-14:]
+def profile_set(cfg):
+    return ",".join(sorted(p["key"] for p in cfg["profiles"]))
+
+
+def resting(stats, name, day, pk):
+    # only runs with today's set of profiles count: a source useless for old profiles may suit a new one
+    hist = [h for h in stats.get(name, {}).get("hist", []) if not h.get("err") and h.get("pk") == pk][-14:]
     return len(hist) >= 14 and not any(h.get("sent") for h in hist) and day.toordinal() % 3 != 0
 
 
-def err_streak(stats, name):
-    n = 0
+def err_days(stats, name, day):
+    """Calendar days since the first error of the current streak, today included (runs are twice a day)."""
+    first = day
     for h in reversed(stats.get(name, {}).get("hist", [])):
+        if h.get("rest"):
+            continue
         if not h.get("err"):
             break
-        n += 1
-    return n
+        first = dt.date.fromisoformat(h["d"])
+    return (day - first).days + 1
+
+
+# ---------- memory of sent vacancies ----------
+# seen = {"by_profile": {profile key: {uid | company|title key | url: date}},
+#         "uids", "keys", "urls": shared lists of versions before 1.1.0, still respected for old profiles}
+def seen_parts(seen):
+    return [seen[n] for n in ("uids", "keys", "urls") if n in seen] + list(seen.get("by_profile", {}).values())
+
+
+def is_seen(seen, pkey, v):
+    ids = (v["uid"], vkey(v), v["url"])
+    if any(i in seen["by_profile"].get(pkey, {}) for i in ids):
+        return True
+    legacy = pkey in seen.get("legacy", [])
+    return legacy and (ids[0] in seen.get("uids", {}) or ids[1] in seen.get("keys", {}) or ids[2] in seen.get("urls", {}))
+
+
+def seen_urls(seen, pkey):
+    own = {k for k in seen["by_profile"].get(pkey, {}) if k.startswith("http")}
+    return own | (set(seen.get("urls", {})) if pkey in seen.get("legacy", []) else set())
+
+
+def mark_seen(seen, pkey, v, day):
+    own = seen["by_profile"].setdefault(pkey, {})
+    for i in (v["uid"], vkey(v), v["url"]):
+        own[i] = str(day)
 
 
 # ---------- telegram ----------
@@ -223,8 +266,6 @@ def site_label(v):
     src = v["uid"].split(":", 1)[0]
     via = v.get("via")
     host = urllib.parse.urlparse(v["url"]).netloc.removeprefix("www.")
-    if via == "futindor" and src != "futindor":
-        return f"{src}.az (futindor)"
     if via and src in ("jooble",) and via not in host:
         return f"{via} (jooble)"
     return host
@@ -269,7 +310,7 @@ def digest(p, items, more, cfg, t, day):
             left = 99
         if left <= 5:
             soon.append(v)
-        elif p.get("night_block") and re.search(P.NIGHT, (v["title"] + " " + v["text"]).lower()):
+        elif p.get("night_block") and P.has(P.NIGHT, v["title"] + " " + v["text"]):
             night.append(v)
         else:
             rest.append(v)
@@ -308,16 +349,16 @@ def check(cfg):
     for p in cfg["profiles"]:
         bad = [k for k in ("key", "header", "queries") if not p.get(k)]
         print(f"  {p.get('key')}: chats={p['chats'] or '-'}" + (f"  MISSING: {bad}" if bad else ""))
-        for k in ("title_include", "title_exclude", "core"):
+        for k in ("title_include", "title_exclude", "core", "company_in", "company_title_in", "other_places"):
             try:
                 rx = P._rx(p, k)
-                rx and re.compile(rx)
+                rx and P._compile(rx)
             except re.error as e:
                 print(f"  {p.get('key')}: bad regex in {k}: {e}")
-        for k in ("strong", "weak", "minus", "hard_minus"):
+        for k in ("strong", "weak", "minus", "hard_minus", "company_strong"):
             for rx in (p.get(k) or {}):
                 try:
-                    re.compile(rx)
+                    P._compile(rx)
                 except re.error as e:
                     print(f"  {p.get('key')}: bad regex in {k}: {rx!r}: {e}")
     print("admin chat:", cfg.get("admin_chat") or "MISSING")
@@ -373,11 +414,17 @@ def main():
 
     seen = load("seen.json", None)
     if resend and seen is not None:  # forget only today's marks, so today's vacancies count as new again
-        seen = {k: {x: d for x, d in v.items() if d != str(day)} for k, v in seen.items()}
-        if not any(seen.values()):  # today was the first real run: repeat its first-run rules
+        for part in seen_parts(seen):
+            for x in [x for x, d in part.items() if d == str(day)]:
+                del part[x]
+        if not any(seen_parts(seen)):  # today was the first real run: repeat its first-run rules
             seen = None
     first_run = seen is None
-    seen = seen or {"uids": {}, "keys": {}, "urls": {}}
+    seen = seen or {}
+    if "uids" in seen and "legacy" not in seen:  # memory from before 1.1.0 was shared by all profiles
+        seen["legacy"] = [p["key"] for p in cfg["profiles"]]
+    seen.setdefault("by_profile", {})
+    pk = profile_set(cfg)
     stats = load("stats.json", {})
     cands = load("candidate_sources.json", {})
     max_age = FIRST_RUN_DAYS if first_run else cfg.get("max_age_days", 7)
@@ -393,7 +440,7 @@ def main():
     picked = {p["key"]: {} for p in cfg["profiles"]}   # profile -> key -> vacancy
 
     for name in order:
-        if resting(stats, name, day) and not first_run:
+        if resting(stats, name, day, pk) and not first_run:
             print(f"{name}: resting (nothing useful for 14 runs)")
             run[name]["rest"] = 1
             continue
@@ -419,12 +466,15 @@ def main():
             run[name]["items"] += len(items)
             for v in items:
                 v.setdefault("text", "")
-                if not P.title_match(p, v["title"]) or not P.location_ok(p, v) or not fresh(v, max_age, day):
+                if not P.title_match(p, v) or not P.location_ok(p, v) or not fresh(v, max_age, day):
                     continue
                 run[name]["matched"] += 1
                 k = vkey(v)
-                if (v["uid"] in seen["uids"] or k in seen["keys"] or v["url"] in seen["urls"]
-                        or k in picked[p["key"]]):
+                if is_seen(seen, p["key"], v) or k in picked[p["key"]]:
+                    continue
+                # Telegram posts often have no company: the same title already found on a site = same vacancy
+                if name in REPOSTERS and not v["company"] and any(
+                        x.split("|", 1)[1] == norm(v["title"]) for x in picked[p["key"]]):
                     continue
                 v = dict(v, src=name)  # a copy: the same global item may fit two profiles
                 picked[p["key"]][k] = v
@@ -435,7 +485,7 @@ def main():
         for p in cfg["profiles"]:
             if not p.get("ai_brief"):
                 continue
-            skip = set(seen["urls"]) | {v["url"] for v in picked[p["key"]].values()}
+            skip = seen_urls(seen, p["key"]) | {v["url"] for v in picked[p["key"]].values()}
             try:
                 items = AI.search(p, cfg, skip)
             except Exception as e:
@@ -446,7 +496,7 @@ def main():
             run["ai"]["items"] += len(items)
             for v in items:
                 k = vkey(v)
-                if k in seen["keys"] or k in picked[p["key"]] or not fresh(v, max_age, day):
+                if is_seen(seen, p["key"], v) or k in picked[p["key"]] or not fresh(v, max_age, day):
                     continue
                 v["src"] = "ai"
                 picked[p["key"]][k] = v
@@ -459,18 +509,17 @@ def main():
     for p in cfg["profiles"]:
         good = []
         for v in picked[p["key"]].values():
-            src = v["uid"].split(":", 1)[0] if v["src"] != "futindor" else "futindor"
-            fn = DETAIL.get(src) or DETAIL.get(v["src"])
+            fn = DETAIL.get(v["uid"].split(":", 1)[0]) or DETAIL.get(v["src"])
             if fn and not v["text"] and budget > 0 and "t.me" not in v["url"]:
                 budget -= 1
                 try:
-                    if fn is S.jobsearch_detail and "slug" not in v:
-                        v["slug"] = v["url"].rstrip("/").rsplit("/", 1)[-1]
                     fn(v)
                 except Exception as e:
                     print("detail error", v["url"], e)
                 time.sleep(0.3)
-            if not P.location_ok(p, v) or not deadline_ok(v, day) or not fresh(v, max_age, day):
+            # sitemap sources match on the title from the link: check the real title again
+            if (not P.location_ok(p, v) or not deadline_ok(v, day) or not fresh(v, max_age, day)
+                    or (v["src"] != "ai" and not P.title_match(p, v))):
                 continue
             v["score"], v["why"] = P.score(p, v)
             if v["src"] == "ai":  # chosen by the model already; keep it unless a hard penalty hit
@@ -492,11 +541,8 @@ def main():
         # low-score ones are marked seen too; overflow waits for tomorrow
         overflow = {id(v) for v in out[p["key"]][max_items:]}
         for v in picked[p["key"]].values():
-            if id(v) in overflow:
-                continue
-            seen["uids"][v["uid"]] = str(day)
-            seen["keys"][vkey(v)] = str(day)
-            seen["urls"][v["url"]] = str(day)
+            if id(v) not in overflow:
+                mark_seen(seen, p["key"], v, day)
 
     footer = [t["src_head"]]
     for name in sorted(run, key=lambda n: -run[n]["sent"]):
@@ -508,8 +554,8 @@ def main():
         else:
             footer.append(f"{name}: {r['new']} / {r['sent']}")
     for name in errors:
-        if err_streak(stats, name) + 1 >= 3:
-            footer.append(t["src_err_days"].format(name=name, n=err_streak(stats, name) + 1))
+        if err_days(stats, name, day) >= 2:
+            footer.append(t["src_err_days"].format(name=name, n=err_days(stats, name, day)))
 
     # who gets what: each profile's chats get its digest; the admin gets all digests + sources report
     outbox = {}   # chat -> list of messages, in order
@@ -527,7 +573,7 @@ def main():
         outbox.setdefault(admin, []).append("\n".join(footer))
         weekly = "--report" in sys.argv or (day.weekday() == 0 and stats.get("_week") != str(day))
         if weekly:
-            outbox[admin].append(weekly_report(stats, run, cands, t))
+            outbox[admin].append(weekly_report(stats, run, cands, t, day))
             stats["_week"] = str(day)
 
     if dry:
@@ -540,20 +586,28 @@ def main():
             send(admin, m)
         print("test run: sent only to admin, state not saved")
         return
-    for chat, msgs in outbox.items():
-        for m in msgs:
-            send(chat, m)
+    failed = [{"d": str(day), "to": chat, "text": m} for chat, msgs in outbox.items() for m in msgs
+              if not send(chat, m)]
+    # undelivered messages of earlier runs are tried again, for a week; failed ones wait for the next run
+    pending = []
+    for x in load("pending.json", []):
+        if (day - dt.date.fromisoformat(x["d"])).days <= PENDING_DAYS and not send(x["to"], x["text"]):
+            pending.append(x)
+    pending += failed
+    if failed and admin and any(x["to"] != admin for x in failed):
+        send(admin, t["undelivered"].format(n=len(failed), chats=", ".join(sorted({x["to"] for x in failed}))))
+    save("pending.json", pending)
 
     for name, r in run.items():
         st = stats.setdefault(name, {"hist": []})
-        st["hist"] = (st["hist"] + [{"d": str(day), **r}])[-60:]
+        st["hist"] = (st["hist"] + [{"d": str(day), "pk": pk, **r}])[-70:]
         if name in errors:
             st["last_error"] = errors[name]
     if ai_due and "ai" not in errors:
         stats["ai"]["last_day"] = str(day)
     # forget seen items older than 120 days
     cut = str(day - dt.timedelta(days=120))
-    for part in seen.values():
+    for part in seen_parts(seen):
         for k in [k for k, d in part.items() if d < cut]:
             del part[k]
     save("seen.json", seen)
@@ -562,11 +616,12 @@ def main():
     print("sent:", {k: len(v[:max_items]) for k, v in out.items()})
 
 
-def weekly_report(stats, run, cands, t):
+def weekly_report(stats, run, cands, t, day):
     lines = [t["week_head"]]
     rows = []
     for name in run:
-        hist = stats.get(name, {}).get("hist", [])[-30:] + [run[name]]
+        hist = [h for h in stats.get(name, {}).get("hist", [])
+                if (day - dt.date.fromisoformat(h["d"])).days < 30] + [run[name]]
         rows.append((sum(h.get("sent", 0) for h in hist), sum(h.get("new", 0) for h in hist),
                      sum(h.get("err", 0) for h in hist), name))
     for sent, new, err, name in sorted(rows, reverse=True):
