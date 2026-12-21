@@ -1,7 +1,8 @@
 # Profile guide: from a CV to `config.json`
 
-One entry in `profiles` per person. All patterns are Python regular expressions matched against
-**lower-cased** text, so write them in lower case. In JSON a backslash is doubled: `\\b` means `\b`.
+One entry in `profiles` per person. All patterns are Python regular expressions. Matching ignores case and
+the letters ə ö ü ğ ı ş ç (and the dot of İ): `şəbəkə` also finds `SEBEKE` and `Şəbəkə`, `\\bit\\b` finds `İT`.
+Write patterns in lower case. In JSON a backslash is doubled: `\\b` means `\b`.
 
 ## Fields
 
@@ -12,6 +13,7 @@ One entry in `profiles` per person. All patterns are Python regular expressions 
 | `chats` | Chat ids that get this person's digest (strings). The admin gets it anyway when `admin_gets_all` is true. |
 | `min_score` | 1 to 5, default 3. Lower to 2 if good jobs go missing. |
 | `locations` | Lower-case pieces of the city name as job sites write it: `["bak", "baku"]`, `["berlin"]`, `["warszaw", "warsaw"]`. Jobs with an empty location pass. Empty list = any place. |
+| `other_places` | Optional regex of other towns in the same country. A title that names one of them and none of `locations` is dropped (branch ads: `Xaçmaz filialı - kassir`). |
 | `locations_human` | Readable place for AI search: `["Berlin, Germany"]`. |
 | `search_location` | Place sent to Jooble and Adzuna: `"Berlin"`. |
 | `user_location` | Helps AI search find local results: `{"city": "Berlin", "country": "DE", "timezone": "Europe/Berlin"}`. |
@@ -23,9 +25,11 @@ One entry in `profiles` per person. All patterns are Python regular expressions 
 | `ai_brief` | 2 to 4 sentences for AI search: experience, key skills, wanted roles, unwanted roles, place. No name, no contacts. |
 | `queries` | 4 to 15 search words for job sites, in every language ads are written in: role names first, then key skills. |
 | `api_queries` | 2 to 4 queries for Jooble/Adzuna (they have daily limits). Default: first 4 `queries`. |
-| `az` | Azerbaijan only: `boss_categories` (numbers) and `futindor` (slugs). |
 | `title_include` | A job is considered only if its title matches. A regex string or a list of regexes. |
 | `title_exclude` | Title words that drop the job: seniority the person does not want, other professions that share words. |
+| `company_in` | Optional regex of employers (e.g. banks). With it, a title that misses `title_include` still passes when the company matches and the title matches `company_title_in`. |
+| `company_title_in` | Entry roles accepted at `company_in` employers: `specialist|operator|analyst|junior|intern`. |
+| `company_strong` | `{regex: label}` on the company name, counts like `strong`: `{"bank|insurance": "bank"}`. |
 | `core` | Optional regex: titles that are the person's main role get a bonus. |
 | `strong` | `{regex: label}`: important skills from the CV. Each hit raises the score; the label is shown in the digest. |
 | `weak` | `{regex: label}`: nice-to-have skills, half the weight. |
@@ -52,12 +56,15 @@ person, kept between 1 and 5.
 
 ## Azerbaijan site specifics
 
-- **boss.az categories**: open `https://boss.az/vacancies`, choose a category in the filter, and copy the
-  number from `categoryIds=` in the address bar. Examples: 52 accountant, 129 1C operator, 57 financial
-  analyst, 112 secretary/reception, 202 administrator, 270 call center, 110 office manager.
-- **futindor slugs**: the end of a category address on `https://futindor.com/is-elanlari/`, for example
-  `baki-muhasib`, `baki-operator`.
-- Telegram channels already in the example config cover most Azerbaijani job sites.
+- Search words (`queries`) are used by hellojob.az and position.az. jobsearch.az (50 newest), smartjob.az
+  and fed.az (last 7 days), work.az (first page), glorri and banker.az are downloaded whole and filtered by
+  `title_include`, so the title words matter more than the queries.
+- smartjob.az gives only a title made from the link; the real title is read from the vacancy page and
+  checked against the filters again.
+- Telegram channels in the example config cover most Azerbaijani job sites: `position_az`, `hellojobaz`,
+  `smartjobaz`, `bossaz` (boss.az itself blocks GitHub), `vakansiya_biz`, `crjaz` (IT), `tecrubeproqrami`
+  (internships).
+- For Baku only, keep `other_places` from the example.
 
 ## Example of a finished profile (not Azerbaijan)
 

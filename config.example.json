@@ -11,9 +11,10 @@
     "remotive": false,
     "jooble": {"host": "jooble.org"},
     "adzuna": {"country": ""},
+    "teamtailor": {"career.pasha-insurance.az": "PAŞA Sığorta"},
     "ai": {"enabled": true, "model": "claude-opus-5-5", "effort": "medium", "max_searches": 5, "max_results": 10}
   },
-  "telegram_channels": ["position_az", "hellojobaz", "smartjobaz", "futindor_az", "bossaz", "bancoaz"],
+  "telegram_channels": ["position_az", "hellojobaz", "smartjobaz", "bossaz", "vakansiya_biz", "crjaz", "tecrubeproqrami"],
   "profiles": [
     {
       "key": "demo",
@@ -21,6 +22,7 @@
       "chats": [],
       "min_score": 3,
       "locations": ["bak", "baku"],
+      "other_places": "\\b(xaçmaz|gəncə|sumqayıt|şəki|quba|lənkəran|şirvan|mingəçevir|naxçıvan|zaqatala|qəbələ|şamaxı|bərdə|masallı|salyan|tovuz|şəmkir)\\b",
       "locations_human": ["Baku, Azerbaijan"],
       "search_location": "Baku",
       "user_location": {"city": "Baku", "country": "AZ", "timezone": "Asia/Baku"},
@@ -32,7 +34,6 @@
       "ai_brief": "Accountant with 3 years of experience: payroll, tax reports, 1C 8.3, bank payments, Excel. Wants a full-time accountant or payroll job in Baku; night shifts are fine. Not a chief accountant or manager role.",
       "queries": ["mühasib", "accountant", "бухгалтер", "payroll", "əməkhaqqı", "maliyyə"],
       "api_queries": ["accountant", "payroll"],
-      "az": {"boss_categories": [52, 129, 57], "futindor": ["baki-muhasib"]},
       "title_include": "mühasib|muhasib|accountant|accounting|бухгалт|əmək ?haqq|emek ?haqq|payroll|xəzinədar|1 ?c\\b|debitor|kreditor|vergi|tax|reconcil|billing|maliyyə (əməliyyat|nəzarət|uçot)|finance (operation|specialist|assistant|officer)|uçot",
       "title_exclude": "baş mühasib|bas muhasib|chief|cfo|direkt|director|head of|rəhbər|manager|menecer|teacher|müəllim|satış|sales|internship|təcrübəçi|senior|lead",
       "core": null,

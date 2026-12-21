@@ -14,9 +14,9 @@ What a digest looks like:
 
 🔥 Closing soon
 1. Accountant · Example LLC
-💰 1200 AZN · ⏳ 04.12 · boss.az
+💰 1200 AZN · ⏳ 04.12 · jobsearch.az
 1C, payroll, Excel
-🔗 https://boss.az/vacancies/...
+🔗 https://jobsearch.az/vacancies/...
 
 ✅ Best matches
 2. Payroll specialist · ...
@@ -43,7 +43,8 @@ Optional, each adds more vacancies:
 | [Adzuna](https://developer.adzuna.com) | UK, US, DE, FR, NL, PL, IN, AU, CA and about ten more | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | free |
 | [Remotive](https://remotive.com) | remote jobs | none | free |
 | Public Telegram job channels | any | none | free |
-| Azerbaijan: boss.az, jobsearch.az, hellojob.az, position.az, glorri, banker.az, futindor | Azerbaijan | none | free |
+| Employer career sites on Teamtailor (RSS) | any | none | free |
+| Azerbaijan: jobsearch.az, hellojob.az, position.az, glorri, banker.az, smartjob.az, fed.az, work.az | Azerbaijan | none | free |
 | AI web search with Claude, once a day | any | `ANTHROPIC_API_KEY` | paid, see [Cost](#cost) |
 
 ## Install
@@ -103,13 +104,26 @@ The same modes are in the **Run workflow** menu on GitHub.
 ## How it picks vacancies
 
 Each run collects from every source that is switched on, keeps titles that match the profile, drops
-other cities, old ads, closed ads and anything already sent, then scores the rest from 1 to 5: skills from
-the CV raise the score, requirements the person lacks lower it. Only scores of 3 and up are sent, at most
+other cities, old ads, closed ads and anything this person already got, then scores the rest from 1 to 5: skills
+from the CV raise the score, requirements the person lacks lower it. Matching ignores case and letters like
+ə, ş, ı, İ, so `şəbəkə` in a profile also finds `sebeke` in an ad. Only scores of 3 and up are sent, at most
 15 a day; the rest wait for the next run.
 
-The bot remembers what it sent in `state/` and commits it back to your repository after every run. It also
-learns which sources help: a source that gave nothing useful for 14 runs is checked every third day only,
-and the admin gets a weekly report on sources and on new job sites seen in Telegram channels.
+The bot remembers what it sent in `state/` and commits it back to your repository after every run. Each person
+has their own memory, so a vacancy sent to one person can still reach another. Messages Telegram did not
+accept (the bot was blocked or removed from a group) are kept and tried again for 7 days, and the admin is told.
+The bot also learns which sources help: a source that gave nothing useful for 14 runs is checked every third
+day only (adding a person wakes every source up again), and the admin gets a weekly report on sources and on
+new job sites seen in Telegram channels.
+
+## Updating an older copy
+
+Your copy does not update itself. To take a new version: `git pull` first, then copy `jobbot/`,
+`.github/workflows/digest.yml` and `.claude/skills/` from this repository over yours (or merge the
+template as a second remote), and run `--check` and `--dry`. Your `config.json` and `state/` stay as they
+are; the old shared memory is still respected for the people you already had. Since 1.1.0 remove
+`boss_categories`/`futindor` (`az`) from profiles and `futindor_az`/`bancoaz` from `telegram_channels`
+if you have them; they are ignored now.
 
 ## Privacy
 
@@ -141,7 +155,7 @@ LinkedIn, are not included. Please keep two runs a day.
 Что нужно: аккаунт GitHub; своя **приватная** копия этого репозитория (кнопка **Use this template**, не форк);
 бот от [@BotFather](https://t.me/BotFather), в котором каждый получатель один раз нажал **Start**; резюме;
 git и Python 3.9+; Claude Code для настройки. По желанию: ключ Jooble (бесплатно, почти все страны),
-ключи Adzuna (бесплатно, Европа, США и др.), Remotive для удалёнки, ключ Anthropic для ИИ-поиска по всему
+ключи Adzuna (бесплатно, Европа, США и др.), Remotive для удалёнки, карьерные сайты работодателей на Teamtailor, ключ Anthropic для ИИ-поиска по всему
 интернету (платно, от $2 до $10 в месяц на человека в зависимости от модели).
 
 Установка: в Claude Code `/plugin marketplace add rahmanbbx/job-digest`, затем
@@ -158,7 +172,7 @@ Lazım olanlar: GitHub hesabı; bu repozitoriyanın öz **gizli (private)** nüs
 fork yox); [@BotFather](https://t.me/BotFather) ilə yaradılmış bot, hər alıcı botda bir dəfə **Start** basmalıdır;
 CV; git və Python 3.9+; quraşdırma üçün Claude Code. İstəyə görə: Jooble açarı (pulsuz), Adzuna açarları
 (pulsuz, Avropa, ABŞ və s.), uzaqdan iş üçün Remotive, bütün internetdə AI axtarışı üçün Anthropic açarı
-(ödənişli). Azərbaycan saytları (boss.az, jobsearch.az, hellojob.az, position.az, glorri, banker.az, futindor)
+(ödənişli). Azərbaycan saytları (jobsearch.az, hellojob.az, position.az, glorri, banker.az, smartjob.az, fed.az, work.az)
 açarsız işləyir.
 
 Quraşdırma: Claude Code-da `/plugin marketplace add rahmanbbx/job-digest`, sonra

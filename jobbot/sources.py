@@ -1,13 +1,15 @@
 """Collectors for each vacancy source. Standard library only.
 
 Each collector returns a list of dicts:
-  uid (e.g. "boss:276053"), url, title, company, salary, posted (YYYY-MM-DD or ""),
+  uid (e.g. "hellojob:17918605"), url, title, company, salary, posted (YYYY-MM-DD or ""),
   deadline (YYYY-MM-DD or ""), location, text (plain, may be ""), optional remote, age_from, age_to.
 
-Worldwide sources: jooble (free key), adzuna (free key), remotive (no key).
-Azerbaijan sources: jobsearch.az, boss.az, hellojob.az, position.az, glorri, banker.az, futindor.
+Worldwide sources: jooble (free key), adzuna (free key), remotive (no key), Teamtailor career sites (RSS).
+Azerbaijan sources: jobsearch.az, hellojob.az, position.az, glorri, banker.az, smartjob.az, fed.az, work.az.
+boss.az (403 to GitHub servers since 12.12.2026) and futindor (catalogue frozen) were removed on 21.12.2026.
 Telegram: public channel previews (t.me/s/<channel>), any country.
 """
+import datetime as dt
 import html
 import json
 import re
@@ -114,68 +116,88 @@ def remotive():
     return out
 
 
+# ---------- Teamtailor career sites (open RSS feed /jobs.rss), any country ----------
+# config: "sources": {"teamtailor": {"career.pasha-insurance.az": "PAŞA Sığorta"}}, host -> company name.
+# Many employers host their career page on Teamtailor; the page footer says "Powered by Teamtailor".
+def teamtailor(sites):
+    out = []
+    for host, company in sites.items():
+        root = ET.fromstring(get(f"https://{host}/jobs.rss"))
+        for it in root.iter("item"):
+            link = it.findtext("link") or ""
+            city = next(it.iter("{https://teamtailor.com/locations}city"), None)
+            out.append({
+                "uid": "teamtailor:" + re.sub(r"\D.*", "", link.rstrip("/").rsplit("/", 1)[-1]), "url": link,
+                "title": (it.findtext("title") or "").strip(), "company": company, "salary": "",
+                # the feed lists only open jobs, so an old date is no reason to skip; memory handles repeats
+                "posted": "", "deadline": "", "location": city.text if city is not None and city.text else "",
+                "text": plain(it.findtext("description") or "")[:6000],
+            })
+    return out
+
+
 # =====================================================================
 # Azerbaijan
 # =====================================================================
 
-# ---------- jobsearch.az (open JSON API) ----------
-JS_H = {"X-Requested-With": "XMLHttpRequest"}
+# ---------- jobsearch.az (server HTML; the site was rebuilt on 20.12.2026, robots.txt closes /api/) ----------
+# The home page lists the 50 newest vacancies (3-4 days), enough for two runs a day.
+MONTHS = {"yan": 1, "fev": 2, "mar": 3, "apr": 4, "may": 5, "iyn": 6, "iyun": 6, "iyl": 7, "iyul": 7,
+          "avq": 8, "sen": 9, "okt": 10, "noy": 11, "dek": 12}
 
 
-def jobsearch(queries):
+def az_date(s, today=None):
+    """'Bu gün', 'Dünən', '18 dek' or '20 yan 2027' -> YYYY-MM-DD, '' if unknown."""
+    today = today or dt.date.today()
+    s = (s or "").strip().lower()
+    if s.startswith("bu gün"):
+        return str(today)
+    if s.startswith("dünən"):
+        return str(today - dt.timedelta(days=1))
+    m = re.match(r"(\d{1,2})\s+([^\W\d]+)\.?(?:\s+(\d{4}))?", s)
+    mon = m and (MONTHS.get(m.group(2)) or MONTHS.get(m.group(2)[:3]))
+    if not mon:
+        return ""
+    try:
+        d = dt.date(int(m.group(3) or today.year), mon, int(m.group(1)))
+    except ValueError:
+        return ""
+    if not m.group(3) and d > today:  # "30 dek" seen in January is last year
+        d = d.replace(year=d.year - 1)
+    return str(d)
+
+
+def jobsearch():
     out, seen = [], set()
-    for word in queries:
-        data = json.loads(get(f"https://jobsearch.az/api-az/vacancies-az?hl=az&q={q(word)}", JS_H))
-        for it in data.get("items", []):
-            if it["id"] in seen:
-                continue
-            seen.add(it["id"])
-            out.append({
-                "uid": f"jobsearch:{it['id']}", "slug": it["slug"],
-                "url": f"https://jobsearch.az/vacancies/{it['slug']}",
-                "title": it["title"], "company": (it.get("company") or {}).get("title", ""),
-                "salary": it.get("salary") or "", "posted": d10(it.get("created_at")),
-                "deadline": "", "location": "", "text": "",
-            })
+    for card in re.split(r'<div class="list__item[ "]', get("https://jobsearch.az/"))[1:]:
+        m = re.search(r'href="/vacancies/([^"?]+-(\d+))"', card)
+        t = re.search(r'<h3 class="list__item__title">(.*?)</h3>(.*?)</a>', card, re.S)
+        if not m or not t or m.group(2) in seen:
+            continue
+        seen.add(m.group(2))
+        dates = (az_date(html.unescape(x)) for x in re.findall(r"<span>([^<]+)</span>", card))
+        sal = re.search(r'<li class="money">(.*?)</li>', card, re.S)
+        sal = plain(sal.group(1)) if sal else ""
+        out.append({
+            "uid": f"jobsearch:{m.group(2)}", "url": f"https://jobsearch.az/vacancies/{m.group(1)}",
+            "title": plain(t.group(1)), "company": plain(t.group(2)),
+            "salary": sal if re.search(r"\d", sal) else "", "posted": next((d for d in dates if d), ""),
+            "deadline": "", "location": "", "text": "",
+        })
+    if not out:  # a changed layout must show up as an error, not as "nothing new"
+        raise ValueError("no vacancies on the home page, layout changed?")
     return out
 
 
 def jobsearch_detail(v):
-    d = json.loads(get(f"https://jobsearch.az/api-az/vacancies-az/{v['slug']}?hl=az", JS_H))
-    v["text"] = plain(d.get("text"))
-    v["deadline"] = d10(d.get("deadline_at"))
-    v["salary"] = v["salary"] or d.get("salary") or ""
-
-
-# ---------- boss.az (Apollo data inside server HTML) ----------
-def _boss_nodes(page):
-    for m in re.finditer(r'\.push\((\{"rehydrate".*?)\);?</script>', page, re.S):
-        try:
-            d = json.loads(m.group(1).replace(":undefined", ":null"))
-        except ValueError:
-            continue
-        for v in d.get("rehydrate", {}).values():
-            vac = ((v or {}).get("data") or {}).get("vacancies")
-            if vac:
-                return vac.get("nodes", [])
-    return []
-
-
-def boss(categories):
-    out = []
-    for cat in categories:
-        for n in _boss_nodes(get(f"https://boss.az/search/vacancies?categoryIds={cat}")):
-            lo, hi = n.get("salaryFrom"), n.get("salaryTo")
-            sal = "–".join(str(x) for x in dict.fromkeys((lo, hi)) if x)
-            out.append({
-                "uid": f"boss:{n['id']}", "url": f"https://boss.az/vacancies/{n['id']}",
-                "title": n.get("positionName") or "", "company": n.get("name") or "",
-                "salary": sal, "posted": d10(n.get("createdAt") or n.get("bumpedAt")),
-                "deadline": "", "location": n.get("location") or "",
-                "text": plain((n.get("requirements") or "") + "\n" + (n.get("responsibilities") or "")),
-                "age_from": n.get("ageFrom"), "age_to": n.get("ageTo"),
-            })
-    return out
+    page = get(v["url"])
+    m = re.search(r'class="content-text"[^>]*>(.*?)<div class="tab__buttons', page, re.S)
+    if not m:
+        raise ValueError("no vacancy text, layout changed?")
+    v["text"] = plain(m.group(1))
+    d = re.search(r'class="vacancy__deadline">(.*?)</div>', page, re.S)
+    d = re.search(r"\d{1,2}\s+[^\W\d]+\s+\d{4}", plain(d.group(1))) if d else None
+    v["deadline"] = az_date(d.group(0)) if d else ""
 
 
 # ---------- hellojob.az (server HTML + JSON-LD on detail) ----------
@@ -204,11 +226,14 @@ def jsonld_detail(v):
     page = get(v["url"])
     for m in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', page, re.S):
         try:
-            data = json.loads(m.group(1))
+            d = json.loads(m.group(1))
         except ValueError:
             continue
-        for d in data if isinstance(data, list) else [data]:
+        for d in d if isinstance(d, list) else [d]:
             if d.get("@type") == "JobPosting":
+                if v.pop("slug_title", False):
+                    v["title"] = plain(d.get("title")) or v["title"]
+                    v["company"] = v["company"] or plain((d.get("hiringOrganization") or {}).get("name"))
                 v["posted"] = v["posted"] or d10(d.get("datePosted"))
                 v["deadline"] = v["deadline"] or d10(d.get("validThrough"))
                 loc = d.get("jobLocation") or {}
@@ -296,35 +321,88 @@ def banker():
     return out
 
 
-# ---------- futindor.com (aggregator of 11 sites incl. smartjob, ejob, vezife, hrin) ----------
-FUT_MAP = {"boss": "boss", "hello": "hellojob", "jobsearch": "jobsearch", "smart": "smartjob",
-           "vezife": "vezife", "hrin": "hrin", "ejob": "ejob", "work": "workaz", "azvak": "azvak",
-           "staffy": "staffy", "jobfinder": "jobfinder"}
+# ---------- smartjob.az (sitemap: every vacancy with its last change date) ----------
+# robots.txt closes /api/, so the open sitemap is used; title comes from the link, details from JSON-LD.
+FRESH_DAYS = 7
 
 
-def futindor(pages):
-    out, seen = [], set()
-    for slug in pages:
-        page = get(f"https://futindor.com/is-elanlari/{slug}")
-        for card in re.findall(r'<article class="job-card.*?</article>', page, re.S):
-            m = re.search(r'<h3[^>]*><a href="(/vakansiya/[^"]+~([a-z]+)-([\w-]+))"[^>]*>(.*?)</a>', card, re.S)
-            if not m or m.group(1) in seen:
-                continue
-            href, site, sid, title = m.groups()
-            seen.add(href)
-            comp = re.search(r'class="company-name".*?<a[^>]*>(.*?)</a>', card, re.S)
-            sal = re.search(r'class="salary"[^>]*>(.*?)</p>', card, re.S)
-            sal = plain(sal.group(1)) if sal else ""
-            city = re.search(r"Şəhər</dt><dd[^>]*>(.*?)</dd>", card)
-            posted = re.search(r'<time datetime="([\d-]+)"', card)
-            src = FUT_MAP.get(site, site)
-            out.append({
-                "uid": f"{src}:{sid}", "url": "https://futindor.com" + href, "title": plain(title),
-                "company": plain(comp.group(1)) if comp else "",
-                "salary": sal.replace(" AZN", "") if re.search(r"\d", sal) else "",
-                "posted": posted.group(1) if posted else "", "deadline": "",
-                "location": plain(city.group(1)) if city else "", "text": plain(card), "via": "futindor",
-            })
+def _sitemap(url):
+    """[(loc, lastmod YYYY-MM-DD)] from a sitemap urlset."""
+    return re.findall(r"<loc>\s*([^<\s]+)\s*</loc>\s*<lastmod>\s*(\d{4}-\d{2}-\d{2})", get(url))
+
+
+def _recent(day):
+    try:
+        return (dt.date.today() - dt.date.fromisoformat(day)).days <= FRESH_DAYS
+    except ValueError:
+        return False
+
+
+def smartjob():
+    out = []
+    for loc, day in _sitemap("https://smartjob.az/sitemaps/jobs/1"):
+        if not _recent(day):
+            continue
+        slug = loc.rstrip("/").rsplit("/", 1)[-1]
+        words, _, sid = slug.rpartition("-")
+        out.append({
+            "uid": f"smartjob:{sid}", "url": loc, "title": (words or slug).replace("-", " ").capitalize(),
+            "slug_title": True, "company": "", "salary": "", "posted": day, "deadline": "", "location": "",
+            "text": "",
+        })
+    return out
+
+
+# ---------- fed.az (finance news site: vacancies of banks, insurers, funds) ----------
+# Search pages are closed in robots.txt; the vacancy sitemap and the article pages are open.
+FED_MAX = 40   # article pages per run
+
+
+def fed():
+    out = []
+    items = [(loc, day) for loc, day in _sitemap("https://fed.az/az/sitemap-vakansiyalar.xml") if _recent(day)]
+    for loc, day in sorted(items, key=lambda x: x[1], reverse=True)[:FED_MAX]:
+        page = get(loc)
+        body = re.search(r'itemprop="articleBody">(.*?)</div>', page, re.S)
+        if not body:
+            continue
+        paras = [plain(p) for p in re.findall(r"<p>(.*?)</p>", body.group(1), re.S)]
+        paras = [p for p in paras if p]
+        if len(paras) < 2:
+            continue
+        text = plain(body.group(1))
+        dl = re.search(r"son tarix\W*(\d{1,2}\s+[^\W\d]+\.?\s+\d{4})", text.lower())
+        out.append({
+            "uid": "fed:" + loc.rstrip("/").rsplit("-", 1)[-1], "url": loc, "title": paras[1][:200],
+            "company": paras[0][:120], "salary": "", "posted": day,
+            "deadline": az_date(dl.group(1)) if dl else "", "location": "", "text": text[:6000],
+        })
+        time.sleep(0.5)
+    return out
+
+
+# ---------- work.az (server HTML: the newest vacancies on the first page) ----------
+def workaz():
+    out = []
+    page = get("https://www.work.az/vakansiyalar")
+    today = dt.date.today()
+    for href, card in re.findall(r'<a class="relative w-full[^"]*" href="(/vakansiyalar/[^"]+)">(.*?)</a>', page, re.S):
+        texts = [t for t in (plain(x) for x in re.split(r"<[^>]+>", card)) if len(t) > 2]  # skip logo letters
+        if len(texts) < 2:
+            continue
+        posted = ""
+        m = re.search(r"\b(\d{1,2}) (yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek)", " ".join(texts).lower())
+        if m:
+            mon = MONTHS[m.group(2)]
+            year = today.year - (1 if mon > today.month else 0)
+            try:
+                posted = dt.date(year, mon, int(m.group(1))).isoformat()
+            except ValueError:
+                pass
+        out.append({
+            "uid": "workaz:" + href.rsplit("/", 1)[-1], "url": "https://www.work.az" + href, "title": texts[0],
+            "company": texts[1], "salary": "", "posted": posted, "deadline": "", "location": "", "text": "",
+        })
     return out
 
 
@@ -332,51 +410,76 @@ def futindor(pages):
 # Telegram channel previews (t.me/s/...), any country
 # =====================================================================
 KNOWN = {"jobsearch.az": "jobsearch", "boss.az": "boss", "hellojob.az": "hellojob", "position.az": "position",
-         "glorri.az": "glorri", "banker.az": "banker", "futindor.com": "futindor", "smartjob.az": "smartjob",
-         "t.me": "telegram"}
+         "glorri.az": "glorri", "banker.az": "banker", "smartjob.az": "smartjob", "fed.az": "fed",
+         "work.az": "workaz", "vakansiya.biz": "vakansiya.biz", "tinyurl.com": "telegram", "t.me": "telegram"}
 T_LABEL = r"(vəzifə|vakansiya|вакансия|должность|position|role|job)\s*:\s*"
 C_LABEL = r"(şirkət|компания|company|employer)\s*:\s*"
-TITLE_LINE = re.compile(r"^(💼|📌|" + T_LABEL + ")", re.I)
+TITLE_LINE = re.compile(r"^(💼|🎯|📌|" + T_LABEL + ")", re.I)
 COMPANY_LINE = re.compile(r"^(🏢|" + C_LABEL + ")", re.I)
+URL_RX = re.compile(r"https?://\S+")
+# lines that are instructions, not a vacancy title ("send your CV to ...", "apply here")
+NOT_TITLE = re.compile(r"\bcv\b|cv-|@|göndər|müraciət|qeyd et|ətraflı|link:|apply|send|details|отправ|резюме|подробн|ссылк")
 
 
 def _field(line, label):
     s = re.sub(r"^[^\w]+", "", line)          # leading emoji and spaces
     s = re.sub("^" + label, "", s, flags=re.I)
-    return re.sub(r"https?://\S+", "", s).strip(" -—:|")
+    return URL_RX.sub("", s).strip(" -—:|")
+
+
+def tg_uid(url, src, post, title):
+    """Same uid as the direct collector gives, so one vacancy is not sent twice."""
+    path = urllib.parse.urlparse(url).path.rstrip("/")
+    if src == "boss":
+        m = re.search(r"/vacancies/(\d+)", path)
+        if m:
+            return f"boss:{m.group(1)}"
+    if src == "hellojob":
+        m = re.search(r"-(\d+)$", path)
+        return "hellojob:" + (m.group(1) if m else path.rsplit("/", 1)[-1])
+    if src in ("position", "smartjob"):
+        return f"{src}:" + path.rsplit("-", 1)[-1]
+    m = re.search(r"-(\d+)$", path)
+    return f"{src}:{m.group(1)}" if m else f"tg:{post}:{title}"
 
 
 def telegram(channels):
-    """Returns (vacancies, unknown_domains). Vacancies are taken from posts that list title + link."""
+    """Returns (vacancies, unknown_domains).
+
+    Posts list vacancies as a title line (💼, 🎯, 📌, "Vəzifə:", "Position:", "Должность:" ... or just the line
+    before the link), an optional company line (🏢, "Şirkət:", "Company:", "Компания:") and a line with the link.
+    """
     out, domains = [], {}
     for ch in channels:
         try:
             page = get(f"https://t.me/s/{ch}")
         except Exception:
             continue
-        for post, body, dt in re.findall(
+        for post, body, when in re.findall(
                 r'data-post="([^"]+)".*?tgme_widget_message_text[^>]*>(.*?)</div>.*?datetime="([^"]+)"', page, re.S):
             text = html.unescape(re.sub(r"<br\s*/?>", "\n", re.sub(r"<(?!br)[^>]+>", "", body)))
             for link in re.findall(r'href="(https?://[^"]+)"', body):
                 host = urllib.parse.urlparse(link).netloc.lower().removeprefix("www.")
                 if host and not any(host.endswith(k) for k in KNOWN):
                     domains[host] = domains.get(host, 0) + 1
-            # split post into vacancy blocks: lines before each link
-            title = comp = ""
+            title = comp = prev = ""
             for line in (x.strip() for x in text.split("\n")):
+                m = URL_RX.search(line)
                 if TITLE_LINE.search(line):
                     title = _field(line, T_LABEL)
                 elif COMPANY_LINE.search(line):
                     comp = _field(line, C_LABEL)
-                m = re.search(r"https?://\S+", line)
-                if m and title:
+                elif line and not m and not NOT_TITLE.search(line.lower()):
+                    prev = line
+                if m and (title or prev):
                     url = m.group(0)
+                    t = re.sub(r"\s+-\s+(əmək haqqı|maaş|salary|зарплата|[\d\s.,–-]+\s*azn).*$", "", title or prev,
+                               flags=re.I)
+                    t = re.sub(r"^[^\w(«\"]+", "", t).strip()  # leading emoji, dashes, bullets
                     host = urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
-                    sid = re.search(r"-(\d+)/?$", url)
                     src = next((v for k, v in KNOWN.items() if host.endswith(k)), host)
-                    uid = f"{src}:{sid.group(1)}" if sid else f"tg:{post}:{title}"
-                    out.append({"uid": uid, "url": url, "title": title, "company": comp, "salary": "",
-                                "posted": dt[:10], "deadline": "", "location": "", "text": "",
+                    out.append({"uid": tg_uid(url, src, post, t), "url": url, "title": t, "company": comp,
+                                "salary": "", "posted": when[:10], "deadline": "", "location": "", "text": "",
                                 "via": f"t.me/{ch}"})
-                    title = comp = ""
+                    title = comp = prev = ""
     return out, domains

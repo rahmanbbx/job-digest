@@ -38,8 +38,11 @@ Optional (each one adds sources; all can be added later):
   for each person. Rough cost per person: about $6 to $10 a month with `claude-opus-5-5` (best results), about
   $2 a month with `claude-haiku-5-5`. Most of the cost is web searches ($10 per 1000) and the pages read.
   Let the user choose the model; never pick the cheaper one for them silently.
-- Azerbaijan only: boss.az, jobsearch.az, hellojob.az, position.az, glorri, banker.az and futindor are
-  built in and need no keys.
+- **Employer career sites on Teamtailor** (RSS, no key, any country): useful when the person targets a few
+  big employers. A Teamtailor site has "Powered by Teamtailor" in the footer and a feed at `/jobs.rss`.
+- Azerbaijan only: jobsearch.az, hellojob.az, position.az, glorri, banker.az, smartjob.az, fed.az and
+  work.az are built in and need no keys. (boss.az answers 403 to GitHub servers and futindor stopped updating;
+  both were removed in 1.1.0. Part of boss.az still comes through the @bossaz Telegram channel.)
 
 Setup takes about 15 minutes.
 
@@ -91,8 +94,11 @@ ask the user to confirm or correct it.
 ## Step 5. Sources
 
 Write `config.json` from `config.example.json`, keeping only what fits:
-- Azerbaijan: `az_sites: true` and the Azerbaijani `telegram_channels`. Look up boss.az category ids and
-  futindor slugs as `profile-guide.md` explains.
+- Azerbaijan: `az_sites: true` and the Azerbaijani `telegram_channels` from the example. Keep `other_places`
+  in the profile when the person wants Baku only: branch ads name the town only in the title.
+- Teamtailor: `sources.teamtailor` maps each career site host to the company name shown in the digest,
+  e.g. `{"career.pasha-insurance.az": "PAŞA Sığorta"}`. Check that `https://<host>/jobs.rss` opens. Remove the
+  key when not needed.
 - Other countries: `az_sites: false`, remove the Azerbaijani channels; set `jooble.host` to the country site
   the key came from (`de.jooble.org`, `uk.jooble.org`, ...; plain `jooble.org` is the US); set
   `adzuna.country` (two-letter code such as `gb`, `de`, `pl`) if Adzuna works there; `remotive: true` for
@@ -140,6 +146,10 @@ The workflow needs the same keys as `.env`, as repository secrets with the same 
 ## Later tasks
 
 - **Add a person**: Steps 3 and 4 for the new CV, append a profile with a new `key`, run `--check` and `--dry`.
+  Each person has their own memory, so the new person also gets vacancies already sent to others, and
+  sources that were resting are checked again.
+- **Update an older copy**: see "Updating an older copy" in `README.md`. Remove `az` (boss categories,
+  futindor slugs) from profiles and `futindor_az`, `bancoaz` from `telegram_channels`.
 - **Tune**: open the last digest or run `--dry`, change the profile as in Step 6.
 - **Nothing came**: open Actions → last run log. The admin's report shows each source as new / sent;
   `didn't open` means the site changed or blocked the run. "No new matching jobs" is a normal day.
@@ -149,6 +159,10 @@ The workflow needs the same keys as `.env`, as repository secrets with the same 
 
 - `chat not found` / `bot was blocked`: that person never pressed Start or blocked the bot.
 - Jooble `403`: the key belongs to another country site; fix `sources.jooble.host`. `429`: daily limit.
+- A source that opens at home answers 403 on GitHub: the site blocks data-centre addresses (boss.az does
+  this). Do not try to get around it; remove the source. Test new sources with a `--dry` run on GitHub.
+- `pending.json` keeps growing / admin got "Telegram did not take ... messages": a person blocked the bot or
+  the bot was removed from a group. Messages are retried for 7 days, then dropped.
 - Workflow cannot push `state/`: repository Settings → Actions → General → Workflow permissions →
   "Read and write permissions".
 - Scheduled runs stopped: GitHub turns schedules off after 60 days without commits; the state commits
@@ -158,5 +172,7 @@ The workflow needs the same keys as `.env`, as repository secrets with the same 
 
 ## Respect for sites
 
-Do not add sources that forbid automated access in robots.txt or their terms (LinkedIn, for example).
+Do not add sources that forbid automated access in robots.txt or their terms (LinkedIn, vakansiya.biz and
+vakansiya.az, for example; a public Telegram channel of such a site is fine). Do not get around blocks such
+as Cloudflare: drop the source instead.
 Prefer official APIs and RSS feeds. Keep two runs a day; do not raise the frequency.
