@@ -407,6 +407,8 @@ def main():
     now = today(cfg)
     day = now.date()
     admin = str(cfg.get("admin_chat") or "")
+    if "--dry" in sys.argv and not admin:  # still show the digests before a chat is chosen
+        admin = "admin_chat (not set yet)"
     dry, test = "--dry" in sys.argv, "--test" in sys.argv or "--me" in sys.argv
     resend = "--resend" in sys.argv  # rebuild today's digest, send only to the admin, save nothing
     test = test or resend

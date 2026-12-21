@@ -35,7 +35,7 @@
       "queries": ["mühasib", "accountant", "бухгалтер", "payroll", "əməkhaqqı", "maliyyə"],
       "api_queries": ["accountant", "payroll"],
       "title_include": "mühasib|muhasib|accountant|accounting|бухгалт|əmək ?haqq|emek ?haqq|payroll|xəzinədar|1 ?c\\b|debitor|kreditor|vergi|tax|reconcil|billing|maliyyə (əməliyyat|nəzarət|uçot)|finance (operation|specialist|assistant|officer)|uçot",
-      "title_exclude": "baş mühasib|bas muhasib|chief|cfo|direkt|director|head of|rəhbər|manager|menecer|teacher|müəllim|satış|sales|internship|təcrübəçi|senior|lead",
+      "title_exclude": "baş mühasib|bas muhasib|chief|cfo|direkt|director|head of|rəhbər|manager|menecer|teacher|müəllim|satış|sales|internship|təcrübəçi|senior|lead|texnik|technician|техник|mühəndis|engineer",
       "core": null,
       "strong": {
         "\\b1 ?c\\b|1с": "1C",
