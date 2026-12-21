@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 (21.12.2026)
+
+- `--dry` prints the digests even before `admin_chat` is set (it printed nothing before).
+- Example profile: technician and engineer titles excluded (a fuel-accounting technician slipped through "uçot").
+
 ## 1.1.0 (21.12.2026)
 
 Brought in line with the private bot this template came from.
