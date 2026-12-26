@@ -1,0 +1,57 @@
+{
+  "language": "en",
+  "timezone": "Asia/Baku",
+  "currency": "AZN",
+  "admin_chat": "",
+  "admin_gets_all": true,
+  "max_items": 15,
+  "max_age_days": 7,
+  "sources": {
+    "az_sites": true,
+    "remotive": false,
+    "jooble": {"host": "jooble.org"},
+    "adzuna": {"country": ""},
+    "teamtailor": {"career.example.com": "Example Company"},
+    "ai": {"enabled": true, "model": "claude-opus-5-5", "effort": "medium", "max_searches": 5, "max_results": 10}
+  },
+  "telegram_channels": ["position_az", "hellojobaz", "smartjobaz", "bossaz", "vakansiya_biz", "crjaz", "tecrubeproqrami"],
+  "profiles": [
+    {
+      "key": "demo",
+      "header": "🎨 <b>Demo · graphic designer jobs</b>",
+      "chats": [],
+      "min_score": 3,
+      "locations": ["bak", "baku"],
+      "other_places": "\\b(xaçmaz|gəncə|sumqayıt|şəki|quba|lənkəran|şirvan|mingəçevir|naxçıvan|zaqatala|qəbələ|şamaxı|bərdə|masallı|salyan|tovuz|şəmkir)\\b",
+      "locations_human": ["Baku, Azerbaijan"],
+      "search_location": "Baku",
+      "user_location": {"city": "Baku", "country": "AZ", "timezone": "Asia/Baku"},
+      "remote_ok": false,
+      "remote_regions": [],
+      "night_block": false,
+      "age": null,
+      "search_languages": ["Azerbaijani", "Russian", "English"],
+      "ai_brief": "Graphic designer with 5 years of experience: brand identity, social media layouts, print, Figma, Adobe Illustrator and Photoshop, some motion in After Effects. Wants a full-time design job in Baku. Not an art director or manager role, and not interior or fashion design.",
+      "queries": ["dizayner", "designer", "дизайнер", "qrafik dizayner", "graphic design", "brand design"],
+      "api_queries": ["graphic designer", "brand designer"],
+      "title_include": "dizayn|designer|graphic design|дизайн|illustrator|illüstrator",
+      "title_exclude": "art direktor|art director|creative director|direkt|director|head of|rəhbər|manager|menecer|teacher|müəllim|satış|sales|internship|təcrübəçi|lead|interyer|interior|интерьер|mebel|furniture|мебел|geyim|fashion|одежд|landşaft|landscape|mühəndis|engineer",
+      "core": null,
+      "strong": {
+        "brand|brend|фирменн": "branding",
+        "figma": "Figma",
+        "illustrator|photoshop|indesign|adobe": "Adobe tools",
+        "motion|after ?effects|animasiya|анимац": "motion",
+        "social media|sosial (media|şəbəkə)|\\bsmm\\b|соцсет": "social media"
+      },
+      "weak": {"\\bprint\\b|poliqraf|полиграф": "print", "portfolio|портфолио": "portfolio"},
+      "minus": {
+        "rus dil[a-zəığöüç]* (sərbəst|mükəmməl|yüksək|əla)|fluent russian|свободн": "fluent Russian required",
+        "(3ds ?max|autocad|revit)[^.\\n]{0,40}(tələb|mütləq|required)": "3D or CAD required",
+        "(ingilis|english)[^.\\n]{0,25}(sərbəst|fluent|advanced|upper)": "fluent English required",
+        "\\b([7-9]|1[0-9]) ?(il|ildən|years?)\\b[^.\\n]{0,20}(təcrübə|experience)": "7+ years required"
+      },
+      "hard_minus": {}
+    }
+  ]
+}
